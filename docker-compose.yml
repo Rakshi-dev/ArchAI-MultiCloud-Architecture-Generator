@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Relational Database for local Docker development
+  db:
+    image: postgres:15-alpine
+    container_name: archai-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: archai_password_123
+      POSTGRES_DB: archai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Backend Service
+  backend:
+    build:
+      context: ./backend
+    container_name: archai-backend
+    environment:
+      - DATABASE_URL=postgresql://postgres:archai_password_123@db:5432/archai
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - SECRET_KEY=archai-super-secret-jwt-key-2026
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  # React Frontend Service served via Nginx
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        - VITE_API_URL=/api
+    container_name: archai-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  postgres_data:
